@@ -617,13 +617,52 @@ const butterflyLastFillTime = new WeakMap();
     }
   }
 
+  function createScrollRestorer(element) {
+    const snapshots = [];
+
+    let node = element && element.parentElement;
+    while (node && node !== document.body) {
+      const style = window.getComputedStyle(node);
+      if (/(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) {
+        snapshots.push({ element: node, scrollTop: node.scrollTop, scrollLeft: node.scrollLeft });
+      }
+      node = node.parentElement;
+    }
+
+    const scrollingElement = document.scrollingElement || document.documentElement;
+    snapshots.push({ element: scrollingElement, scrollTop: scrollingElement.scrollTop, scrollLeft: scrollingElement.scrollLeft });
+    snapshots.push({ windowX: window.scrollX, windowY: window.scrollY });
+
+    return () => {
+      snapshots.forEach(snapshot => {
+        if (snapshot.element) {
+          snapshot.element.scrollTop = snapshot.scrollTop;
+          snapshot.element.scrollLeft = snapshot.scrollLeft;
+        } else {
+          window.scrollTo(snapshot.windowX, snapshot.windowY);
+        }
+      });
+    };
+  }
+
+  function focusWithoutScrolling(element) {
+    const restoreScroll = createScrollRestorer(element);
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      element.focus();
+    }
+    restoreScroll();
+  }
+
   function setContentEditableValue(box, value) {
     if (setLexicalEditorValue(box, value)) {
       box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
       return;
     }
 
-    box.focus();
+    const restoreScroll = createScrollRestorer(box);
+    focusWithoutScrolling(box);
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(box);
@@ -643,6 +682,7 @@ const butterflyLastFillTime = new WeakMap();
 
     box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
     box.dispatchEvent(new Event('change', { bubbles: true }));
+    restoreScroll();
   }
 
   function setCommentBoxValue(box, value) {
