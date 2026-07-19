@@ -85,6 +85,7 @@ const butterflyChromeShim = {
     id: 'butterfly-test-runtime',
     getURL: path => path,
     sendMessage: (message, callback) => {
+      window.__butterflyLastSuggestionRequest = message;
       setTimeout(() => callback({
         suggestions: [
           'Butterfly test suggestion for this LinkedIn composer.',
@@ -122,6 +123,8 @@ For each test case, assert these DOM facts after clicking only Butterfly's `Sugg
 
 - At least one `.butterfly-ui-container` is present.
 - The active editor contains `Butterfly test suggestion for this LinkedIn composer.`
+- `window.__butterflyLastSuggestionRequest.postText` is non-empty and matches the visible post or comment being answered.
+- `window.__butterflyLastSuggestionRequest.postAuthor` matches the visible author when LinkedIn exposes an author name.
 - The Butterfly UI is not contained by the editor element.
 - The Butterfly UI is not contained by `.comments-comment-texteditor`, `[data-testid="ui-core-tiptap-text-editor-wrapper"]`, or `.comments-comment-box-comment__text-editor`.
 - The Butterfly UI is not contained by LinkedIn's native emoji/photo toolbar row.
@@ -182,9 +185,10 @@ For each top-level and reply composer:
 4. Confirm the Butterfly UI is not inside LinkedIn's editor element.
 5. Confirm the Butterfly UI is not inside LinkedIn's native emoji/photo toolbar row.
 6. Click `Suggest Comment`.
-7. Confirm the generated suggestion appears in the intended composer.
-8. Confirm no submit button was clicked and no comment/reply was posted.
-9. Clear generated test text when feasible.
+7. Confirm `window.__butterflyLastSuggestionRequest.postText` contains the visible post or comment text and is not empty.
+8. Confirm the generated suggestion appears in the intended composer.
+9. Confirm no submit button was clicked and no comment/reply was posted.
+10. Clear generated test text when feasible.
 
 ## Error Path Check
 

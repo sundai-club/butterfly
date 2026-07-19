@@ -157,6 +157,19 @@ const LINKEDIN_POST_AUTHOR_CONTROL_SELECTOR = [
   '[aria-label^="Hide post by "]'
 ].join(', ');
 
+const LINKEDIN_POST_TEXT_SELECTORS = [
+  '[data-ad-preview="message"]',
+  '[data-testid="expandable-text-box"]',
+  '[componentkey^="feed-commentary"]',
+  '[componentkey*="feed-commentary"]',
+  '.feed-shared-update-v2__description',
+  '.update-components-text',
+  '.feed-shared-inline-show-more-text',
+  '.update-components-update-v2__commentary'
+];
+
+const LINKEDIN_POST_EXTRACTION_ERROR = 'Could not read this LinkedIn post. Please refresh the page and try again.';
+
 function normalizeLinkedInAuthorName(value) {
   let text = cleanLinkedInText(value).replace(/\u00a0/g, ' ');
   if (!text) return '';
@@ -212,8 +225,7 @@ function hasLinkedInPostSignals(element) {
   if (!element || !element.querySelector) return false;
   return Boolean(
     element.querySelector(LINKEDIN_POST_AUTHOR_CONTROL_SELECTOR) ||
-    element.querySelector('[data-ad-preview="message"], [componentkey^="feed-commentary"], [componentkey*="feed-commentary"]') ||
-    element.querySelector('.feed-shared-update-v2__description, .update-components-update-v2__commentary, .update-components-text')
+    element.querySelector(LINKEDIN_POST_TEXT_SELECTORS.join(', '))
   );
 }
 
@@ -309,14 +321,7 @@ function extractPostInfo(postElement, commentBox) {
   
   // Fallback to main post extraction
   // Try to extract the main post text
-  const mainTextElem = findFirstWithText(scopedPostElement, [
-    '[data-ad-preview="message"]',
-    '.feed-shared-update-v2__description',
-    '.update-components-text',
-    '.feed-shared-inline-show-more-text',
-    '.update-components-update-v2__commentary',
-    '[dir="ltr"]'
-  ]);
+  const mainTextElem = findFirstWithText(scopedPostElement, LINKEDIN_POST_TEXT_SELECTORS);
   const postText = getElementText(mainTextElem);
 
   // Try post header controls first. The redesigned feed exposes the exact
@@ -379,6 +384,13 @@ function extractPostInfo(postElement, commentBox) {
 // Update getGeminiSuggestion to accept both postText, postAuthor, refinement, and currentComment
 async function getGeminiSuggestion(postText, postAuthor, refinement = '', currentComment = '') {
   console.log('[Butterfly LinkedIn] Gemini suggestion request:', { postText, postAuthor, refinement, currentComment });
+
+  const normalizedPostText = cleanLinkedInText(postText);
+  if (!normalizedPostText) {
+    console.error('[Butterfly LinkedIn] Post extraction returned empty content; suggestion request blocked.');
+    return { error: LINKEDIN_POST_EXTRACTION_ERROR };
+  }
+
   // Send message to background for Gemini API call
   return new Promise((resolve) => {
     try {
@@ -390,7 +402,7 @@ async function getGeminiSuggestion(postText, postAuthor, refinement = '', curren
         return;
       }
       
-      chrome.runtime.sendMessage({ type: 'GEMINI_SUGGEST', site: 'linkedin', postText, postAuthor, refinement, currentComment }, (response) => {
+      chrome.runtime.sendMessage({ type: 'GEMINI_SUGGEST', site: 'linkedin', postText: normalizedPostText, postAuthor, refinement, currentComment }, (response) => {
         // Check for chrome.runtime.lastError which indicates extension context issues
         if (chrome.runtime.lastError) {
           console.error('[Butterfly] Extension context error:', chrome.runtime.lastError);
